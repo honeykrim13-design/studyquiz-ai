@@ -4,7 +4,7 @@ export default async function handler(req, res) {
   }
 
   const { notes, count } = req.body || {};
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const apiKey = (process.env.GEMINI_API_KEY || "").replace(/['"\s]/g, "");
 
   if (!apiKey) {
     return res.status(500).json({ error: "Server API key not configured" });
@@ -18,23 +18,21 @@ export default async function handler(req, res) {
 
   const endpoint = [
     "https://generativelanguage" + ".googleapis.com",
-    "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+    "/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
+    encodeURIComponent(apiKey)
   ].join("");
 
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
     });
     const data = await response.json();
 
     if (!response.ok) {
       return res.status(response.status).json({
-        error: data.error ? data.error.message : "Gemini API error"
+        error: (data.error ? data.error.message : "Gemini API error") + " (key starts: " + apiKey.slice(0, 6) + "... len:" + apiKey.length + ")"
       });
     }
 
@@ -46,4 +44,3 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
-  
