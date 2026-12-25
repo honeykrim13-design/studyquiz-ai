@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyQuiz AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 20px; background: #f4f6fb; color: #1e293b; }
+    .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .upload-box { border: 2px dashed #93c5fd; background: #eff6ff; padding: 16px; border-radius: 8px; text-align: center; margin-bottom: 14px; }
+    .upload-box label { font-weight: 600; color: #1d4ed8; cursor: pointer; display: block; margin-bottom: 6px; }
+    textarea { width: 100%; height: 140px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+    .controls { display: flex; gap: 10px; margin-top: 12px; }
+    select { padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; font-weight: 600; background: #f8fafc; color: #1e293b; cursor: pointer; }
+    button.primary { flex: 1; background: #2563eb; color: white; border: none; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    button.primary:hover { background: #1d4ed8; }
+    .score-bar { display: none; position: sticky; top: 10px; z-index: 10; margin-top: 16px; padding: 12px 16px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; font-weight: 700; color: #1d4ed8; font-size: 17px; }
+    .question { margin-top: 20px; padding: 16px; background: #f8fafc; border-radius: 8px; border-left: 4px solid #2563eb; }
+    .option { display: block; margin: 8px 0; padding: 10px; background: white; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; text-align: left; width: 100%; color: #1e293b; font-size: 15px; }
+    .option:hover:not(:disabled) { background: #eff6ff; }
+    .option:disabled { cursor: default; }
+    .correct { background: #dcfce7 !important; border-color: #16a34a !important; font-weight: 600; }
+    .wrong { background: #fee2e2 !important; border-color: #dc2626 !important; }
+    .explain { display: none; margin-top: 10px; padding: 10px; background: #f1f5f9; border-radius: 6px; font-size: 14px; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>StudyQuiz AI</h1>
+    <p>Upload a chapter PDF or paste your study notes below:</p>
+    
+    <div class="upload-box">
+      <label for="pdfFile">Upload Chapter PDF (Optional)</label>
+      <input type="file" id="pdfFile" accept=".pdf" />
+    </div>
+
+    <textarea id="notes" placeholder="Your PDF text will appear here automatically—or paste notes directly..."></textarea>
+    
+    <div class="controls">
+      <select id="qCount">
+        <option value="5">5 Questions</option>
+        <option value="10">10 Questions</option>
+        <option value="15" selected>15 Questions</option>
+      </select>
+      <button class="primary" onclick="generateQuiz()">Generate Quiz</button>
+    </div>
+
+    <p id="status"></p>
+    <div id="scoreBar" class="score-bar">Score: <span id="score">0</span> / <span id="total">15</span></div>
+    <div id="quiz"></div>
+  </div>
+
+  <script>
+    const API_KEY = "PASTE_YOUR_NEW_API_KEY_HERE";
+    let score = 0;
+
+    const cdnBase = ["https://cdnjs", "cloudflare", "com/ajax/libs/pdf.js/3.11.174/"].join(".");
+    const pdfScript = document.createElement("script");
+    pdfScript.src = cdnBase + "pdf.min.js";
+    pdfScript.onload = () => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = cdnBase + "pdf.worker.min.js";
+    };
+    document.head.appendChild(pdfScript);
+
+    document.getElementById("pdfFile").addEventListener("change", async function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const status = document.getElementById("status");
+      status.innerText = "Reading PDF pages...";
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+        let fullText = "";
+        const maxPages = Math.min(pdf.numPages, 15);
+
+        for (let i = 1; i <= maxPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          fullText += content.items.map(item => item.str).join(" ") + "\n";
+        }
+
+        document.getElementById("notes").value = fullText.slice(0, 15000);
+        status.innerText = "PDF loaded (" + maxPages + " pages)! Click Generate Quiz.";
+      } catch (err) {
+        status.innerText = "Could not read PDF: " + err.message;
+      }
+    });
+
+    async function generateQuiz() {
+      const notes = document.getElementById("notes").value.trim();
+      const count = document.getElementById("qCount").value;
+      const status = document.getElementById("status");
+      const quizDiv = document.getElementById("quiz");
+      const scoreBar = document.getElementById("scoreBar");
+
+      if (!notes) { alert("Please upload a PDF or paste some study notes first!"); return; }
+      score = 0;
+      document.getElementById("score").innerText = "0";
+      document.getElementById("total").innerText = count;
+      scoreBar.style.display = "none";
+      status.innerText = "Creating your " + count + "-question quiz...";
+      quizDiv.innerHTML = "";
+
+      const prompt = "Create " + count + " multiple-choice questions based ONLY on these study notes. Return ONLY valid JSON in this exact format without markdown backticks: [{\"q\":\"Question text\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"answer\":0,\"why\":\"Short 1-sentence explanation\"}] where answer is the index (0-3) of the correct option. Notes: " + notes;
+
+      const endpoint = [
+        "https://generativelanguage" + ".googleapis.com",
+        "/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
+        API_KEY
+      ].join("");
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          status.innerText = "API Error: " + (data.error ? data.error.message : res.status);
+          return;
+        }
+
+        const rawText = data.candidates[0].content.parts[0].text.replace(/```json|```/g, "").trim();
+        const questions = JSON.parse(rawText);
+questions.length = Math.min(questions.length, parseInt(count, 10));
+
+        status.innerText = "Quiz Ready! Click an answer to test yourself:";
+        scoreBar.style.display = "block";
+
+        questions.forEach((item, index) => {
+          const qBox = document.createElement("div");
+          qBox.className = "question";
+          qBox.innerHTML = "<strong>" + (index + 1) + ". " + item.q + "</strong>";
+
+          const expBox = document.createElement("div");
+          expBox.className = "explain";
+          expBox.innerText = "Explanation: " + item.why;
+
+          const buttons = [];
+          item.options.forEach((opt, optIdx) => {
+            const btn = document.createElement("button");
+            btn.className = "option";
+            btn.innerText = opt;
+            btn.onclick = () => {
+              buttons.forEach(b => b.disabled = true);
+              if (optIdx === item.answer) {
+                btn.classList.add("correct");
+                score++;
+                document.getElementById("score").innerText = score;
+              } else {
+                btn.classList.add("wrong");
+                buttons[item.answer].classList.add("correct");
+              }
+              expBox.style.display = "block";
+            };
+            buttons.push(btn);
+            qBox.appendChild(btn);
+          });
+
+          qBox.appendChild(expBox);
+          quizDiv.appendChild(qBox);
+        });
+      } catch (err) {
+        status.innerText = "Error: " + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
