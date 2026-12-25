@@ -1,4 +1,3 @@
-
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -19,14 +18,16 @@ export default async function handler(req, res) {
 
   const endpoint = [
     "https://generativelanguage" + ".googleapis.com",
-    "/v1beta/models/gemini-3.5-flash-lite:generateContent?key=",
-    encodeURIComponent(apiKey)
+    "/v1beta/models/gemini-2.5-flash:generateContent"
   ].join("");
 
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
     });
     const data = await response.json();
