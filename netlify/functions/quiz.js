@@ -19,7 +19,7 @@
   const prompt = `Create ${qCount} multiple-choice questions based ONLY on these study notes. Return ONLY valid JSON without markdown backticks: [{"q":"Question","options":["A","B","C","D"],"answer":0,"why":"1-sentence explanation"}] where answer is index 0-3. Notes: ${notes.slice(0, 15000)}`;
 
   const base = ["https://generativelanguage", ".", "googleapis", ".", "com"].join("");
-  const endpoint = `${base}/v1beta/models/gemini-2.5-flash:generateContent`;
+  const endpoint = `${base}/v1beta/models/gemini-3.5-flash:generateContent`;
 
   try {
     const res = await fetch(endpoint, {
