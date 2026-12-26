@@ -1,4 +1,4 @@
-export async function handler(event) {
+exports.handler = async function (event) {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: JSON.stringify({ error: "Method not allowed" }) };
   }
@@ -16,8 +16,13 @@ export async function handler(event) {
   const qCount = Math.min(Math.max(parseInt(count, 10) || 5, 1), 15);
   const prompt = `Create ${qCount} multiple-choice questions based ONLY on these study notes. Return ONLY valid JSON without markdown backticks: [{"q":"Question","options":["A","B","C","D"],"answer":0,"why":"1-sentence explanation"}] where answer is index 0-3. Notes: ${notes.slice(0, 15000)}`;
 
+  const endpoint = [
+    "https://generativelanguage" + ".googleapis.com",
+    "/v1beta/models/gemini-2.5-flash:generateContent"
+  ].join("");
+
   try {
-    const res = await fetch("https://googleapis.com", {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -44,4 +49,4 @@ export async function handler(event) {
   } catch (err) {
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
-}
+};
