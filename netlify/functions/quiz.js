@@ -15,47 +15,51 @@ exports.handler = async function (event) {
 
   const qCount = Math.min(Math.max(parseInt(count, 10) || 5, 1), 15);
   const prompt = `Generate ${qCount} short MCQs from these notes. JSON array only: [{"q":"Question","options":["A","B","C","D"],"answer":0,"why":"6-word reason"}]. Notes: ${notes.slice(0, 6000)}`;
-
   const base = ["https://generativelanguage", ".", "googleapis", ".", "com"].join("");
+  const endpoint = `${base}/v1beta/models/gemini-3.5-flash-lite:generateContent`;
 
-  try {
-    const res = await fetch(`${base}/v1beta/models/gemini-3.5-flash-lite:generateContent`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingBudget: 0 }
-        }
-      })
-    });
+  let lastError = "Model busy, please tap Generate Quiz again";
 
-    const data = await res.json();
-    if (!res.ok) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        lastError = (data.error && data.error.message) || `API error (${res.status})`;
+        continue;
+      }
+
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      if (!rawText) {
+        lastError = "Empty AI response, tap Generate Quiz again";
+        continue;
+      }
+
+      const cleaned = rawText.replace(/```json|```/g, "").trim();
+      const questions = JSON.parse(cleaned).slice(0, qCount);
       return {
-        statusCode: res.status,
-        body: JSON.stringify({ error: data.error ? data.error.message : "Model busy, tap Generate Quiz again" })
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questions })
       };
+    } catch (err) {
+      lastError = err.message || "Network timeout, tap Generate Quiz again";
     }
-
-    const raw = data.candidates[0].content.parts[0].text.replace(/```json|```/g, "").trim();
-    const questions = JSON.parse(raw).slice(0, qCount);
-    return {
-      statusCode: 200,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ questions })
-    };
-  } catch (err) {
-    return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
+
+  return { statusCode: 503, body: JSON.stringify({ error: lastError }) };
 };
- 
- 
-
-
-
 
