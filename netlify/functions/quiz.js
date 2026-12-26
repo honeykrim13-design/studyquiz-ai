@@ -18,7 +18,9 @@ exports.handler = async function (event) {
   const prompt = `Create ${qCount} multiple-choice questions based ONLY on these study notes. Return ONLY valid JSON without markdown backticks: [{"q":"Question","options":["A","B","C","D"],"answer":0,"why":"1-sentence explanation"}] where answer is index 0-3. Notes: ${notes.slice(0, 15000)}`;
 
   const isVertexExpress = apiKey.startsWith("AQ.");
-  const host = isVertexExpress ? "https://googleapis.com" : "https://googleapis.com";
+  const host = isVertexExpress
+    ? "aiplatform." + "googleapis.com"
+    : "generativelanguage." + "googleapis.com";
   const path = isVertexExpress
     ? "/v1/publishers/google/models/gemini-2.5-flash:generateContent"
     : "/v1beta/models/gemini-2.5-flash:generateContent";
